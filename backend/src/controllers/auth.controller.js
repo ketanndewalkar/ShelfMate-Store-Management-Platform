@@ -4,6 +4,16 @@ import {userSchema, passwordSchema} from "../validations/validation.js";
 import { generateAccessToken } from "../utils/token.js";
 import{ loginSchema } from "../validations/validation.js";
 
+const getAuthCookieOptions = () => {
+  const isProduction = process.env.NODE_ENV === "production";
+  return {
+    httpOnly: true,
+    sameSite: isProduction ? "none" : "lax",
+    secure: isProduction,
+    path: "/",
+  };
+};
+
 export const registerUser = async (req, res) => {
   try {
     const validateUser = await userSchema.safeParse(req.body);
@@ -92,9 +102,7 @@ export const loginUser = async (req, res) => {
     const token = await generateAccessToken(user);
 
     res.cookie("AccessToken", token, {
-      httpOnly: true,
-      sameSite: "strict",
-      secure: process.env.NODE_ENV !== "development",
+      ...getAuthCookieOptions(),
       maxAge: 1000 * 60 * 60 * 24,
     });
 
@@ -140,11 +148,7 @@ export const getMe = async (req, res) => {
 
 export const logoutUser = async (req, res) => {
   try {
-    res.clearCookie("AccessToken", {
-      httpOnly: true,
-      sameSite: "strict",
-      secure: process.env.NODE_ENV !== "development",
-    });
+    res.clearCookie("AccessToken", getAuthCookieOptions());
 
     return res.status(200).json({
       message: "User logged out successfully",

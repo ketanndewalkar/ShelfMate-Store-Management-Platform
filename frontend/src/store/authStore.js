@@ -16,7 +16,7 @@ const useAuthStore = create((set) => ({
       });
 
       set({ authUser: response.data.user });
-    } catch (error) {
+    } catch {
       set({ authUser: null });
     } finally {
       set({ isCheckingAuth: false });
@@ -44,10 +44,6 @@ const useAuthStore = create((set) => ({
       const response = await api.post("/auth/login", data);
 
       set({ authUser: response.data.returnedUser });
-
-      
-    } catch (error) {
-      throw error;
     } finally {
       set({ isLoggingIn: false });
     }

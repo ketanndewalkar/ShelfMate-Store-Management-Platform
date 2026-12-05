@@ -56,8 +56,9 @@ const AdminDashboard = () => {
   });
 
   useEffect(() => {
+    const storeSortBy = sortBy === "role" ? "name" : sortBy;
     getUsers(sortBy, order, search, role);
-    getStores(sortBy, order, search);
+    getStores(storeSortBy, order, search);
   }, [activeTab, sortBy, order, search, role, getUsers, getStores]);
 
   const handleSort = (field) => {

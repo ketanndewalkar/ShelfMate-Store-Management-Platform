@@ -120,6 +120,11 @@ export const getRatingsForStore = async (req, res) => {
 export const updateRating = async (req, res) => {
   try {
     const ratingId = Number(req.params.ratingId);
+    if (Number.isNaN(ratingId)) {
+      return res.status(400).json({
+        message: "Invalid rating ID",
+      });
+    }
     const validate = ratingSchema.safeParse(req.body);
     if (!validate.success) {
       return res.status(400).json({
@@ -127,7 +132,7 @@ export const updateRating = async (req, res) => {
         errors: validate.error.issues,
       });
     }
-    const { rating, comment } = req.body;
+    const { rating, comment } = validate.data;
     const userId = req.user.id;
 
     const existingRating = await prisma.rating.findUnique({

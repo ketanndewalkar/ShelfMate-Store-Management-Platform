@@ -55,7 +55,13 @@ export const getStoreOwnerDashboard = async (req, res) => {
         storeId: store.id,
       },
       include: {
-        user: true,
+        user: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+          },
+        },
       },
       orderBy: {
         [sortBy]: order,
