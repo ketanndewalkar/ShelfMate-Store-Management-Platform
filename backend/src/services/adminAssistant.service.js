@@ -29,8 +29,13 @@ function isWriteIntent(text) {
     return false;
   }
 
-  return /\b(add|create|insert|register|update|edit|modify|change|rename|set|delete|remove|drop|truncate|destroy|reset|promote|demote|assign|ban|wipe)\s+(a |an |the |this |that |all |my |new |user|store|rating|review|password|role|email|admin|owner)\b|\b(delete|remove|update|edit|modify|create|add)\b\s*$/i.test(
-    normalized
+  return (
+    /^(add|create|insert|register|update|edit|modify|change|rename|set|delete|remove|drop|truncate|destroy|reset|promote|demote|assign|ban|wipe)\b/i.test(
+      normalized
+    ) ||
+    /\b(add|create|insert|register|update|edit|modify|change|rename|set|delete|remove|drop|truncate|destroy|reset|promote|demote|assign|ban|wipe)\s+(a |an |the |this |that |all |my |new |user|store|rating|review|password|role|email|admin|owner)\b|\b(delete|remove|update|edit|modify|create|add)\b\s*$/i.test(
+      normalized
+    )
   );
 }
 
@@ -38,51 +43,62 @@ function isWriteIntent(text) {
  * Fetches high-level platform counts and rating summary (read-only).
  */
 export async function getPlatformOverview() {
-  const [
-    totalUsers,
-    roleCounts,
-    totalStores,
-    totalRatings,
-    ratingAgg,
-    fiveStarCount,
-    unratedStoresCount,
-    ownersWithoutStoreCount,
-  ] = await Promise.all([
-    prisma.user.count(),
-    prisma.user.groupBy({
-      by: ["role"],
-      _count: { role: true },
-    }),
-    prisma.store.count(),
-    prisma.rating.count(),
-    prisma.rating.aggregate({
-      _avg: { rating: true },
-    }),
-    prisma.rating.count({ where: { rating: 5 } }),
-    prisma.store.count({ where: { rating: { none: {} } } }),
-    prisma.user.count({
-      where: {
-        role: "STORE_OWNER",
-        stores: { none: {} },
+  const roleCounts = await prisma.user.groupBy({
+    by: ["role"],
+    _count: { role: true },
+  });
+
+  const stores = await prisma.store.findMany({
+    select: {
+      ownerId: true,
+      rating: {
+        select: { rating: true },
       },
-    }),
-  ]);
+    },
+  });
 
   const roles = {
     USER: 0,
     STORE_OWNER: 0,
     SYSTEM_ADMINISTRATOR: 0,
   };
+  let totalUsers = 0;
   for (const row of roleCounts) {
     roles[row.role] = row._count.role;
+    totalUsers += row._count.role;
   }
 
-  const averageRating = Number((ratingAgg._avg.rating || 0).toFixed(2));
+  let totalRatings = 0;
+  let ratingSum = 0;
+  let fiveStarCount = 0;
+  let unratedStoresCount = 0;
+  const ownerIdsWithStore = new Set();
+
+  for (const store of stores) {
+    ownerIdsWithStore.add(store.ownerId);
+    if (store.rating.length === 0) {
+      unratedStoresCount += 1;
+    }
+    for (const r of store.rating) {
+      totalRatings += 1;
+      ratingSum += r.rating;
+      if (r.rating === 5) {
+        fiveStarCount += 1;
+      }
+    }
+  }
+
+  const ownersWithoutStoreCount = Math.max(
+    0,
+    roles.STORE_OWNER - ownerIdsWithStore.size
+  );
+  const averageRating =
+    totalRatings > 0 ? Number((ratingSum / totalRatings).toFixed(2)) : 0;
 
   return {
     totalUsers,
     roles,
-    totalStores,
+    totalStores: stores.length,
     totalRatings,
     averageRating,
     fiveStarCount,
@@ -315,13 +331,13 @@ const READ_ONLY_TOOLS = {
 
 /**
  * Optional Gemini LLM synthesis using strictly read-only tool declarations.
- * Returns null if GEMINI_API_KEY is not set or the API call fails.
+ * Returns null if GOOGLE_AI_STUDIO_API (or GEMINI_API_KEY) is not set or the API call fails.
  */
 async function tryGeminiAssistant(message, history = []) {
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = process.env.GOOGLE_AI_STUDIO_API || process.env.GEMINI_API_KEY;
   if (!apiKey) return null;
 
-  const model = process.env.GEMINI_MODEL || "gemini-2.5-flash";
+  const model = process.env.GEMINI_MODEL || "gemini-3.5-flash-lite";
   const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${apiKey}`;
 
   const systemInstruction = {
@@ -411,7 +427,7 @@ async function tryGeminiAssistant(message, history = []) {
   ];
 
   try {
-    for (let step = 0; step < 3; step += 1) {
+    for (let step = 0; step < 4; step += 1) {
       const response = await fetch(endpoint, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -449,13 +465,14 @@ async function tryGeminiAssistant(message, history = []) {
       contents.push(candidate);
       const functionResponses = [];
       for (const part of functionCalls) {
-        const { name, args } = part.functionCall;
+        const { name, args, id } = part.functionCall;
         const handler = READ_ONLY_TOOLS[name];
         const result = handler
           ? await handler(args || {})
           : { error: "Unknown read-only tool" };
         functionResponses.push({
           functionResponse: {
+            ...(id ? { id } : {}),
             name,
             response: { result },
           },

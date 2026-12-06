@@ -25,11 +25,13 @@ const FormattedText = ({ text }) => {
   return (
     <div className="space-y-1.5">
       {lines.map((line, lineIdx) => {
-        if (!line.trim()) {
+        const trimmed = line.trim();
+        if (!trimmed) {
           return <div key={lineIdx} className="h-0.5" />;
         }
 
-        const segments = line.split(/(\*\*[^*]+\*\*)/g);
+        const normalizedLine = trimmed.replace(/^[-*]\s+/, "• ");
+        const segments = normalizedLine.split(/(\*\*[^*]+\*\*)/g);
         return (
           <p key={lineIdx} className="leading-[1.55]">
             {segments.map((seg, segIdx) => {
