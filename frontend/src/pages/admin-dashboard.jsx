@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import DashboardShell from "../components/DashboardShell";
 import { PastelIconBadge } from "../components/ShelfMateUI";
 import useAdminStore from "../store/adminStore";
+import AdminChatbot from "../components/AdminChatbot";
 
 const roleBadgeMap = {
   SYSTEM_ADMINISTRATOR: {
@@ -687,6 +688,8 @@ const AdminDashboard = () => {
           </div>
         </div>
       )}
+
+      <AdminChatbot />
     </DashboardShell>
   );
 };

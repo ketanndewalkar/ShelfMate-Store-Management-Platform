@@ -106,6 +106,14 @@ const useAdminStore = create((set) => ({
       throw error;
     }
   },
+  askAssistant: async (message, history = []) => {
+    const response = await api.post(
+      "/admin/assistant",
+      { message, history },
+      { withCredentials: true }
+    );
+    return response.data;
+  },
 }));
 
 export default useAdminStore;
